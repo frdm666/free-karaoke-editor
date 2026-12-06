@@ -13,6 +13,7 @@ except the android player, exactly as the real site does. A link with
 “locked” in it is refused by every client, the way an age-gated video is.
 """
 
+import datetime
 import json
 import os
 import shutil
@@ -23,6 +24,12 @@ TITLE = "Stub Artist - Stub Song (Official Video)"
 
 def main() -> int:
     args = sys.argv[1:]
+    if "--version" in args:
+        # The checks need a downloader of a known age: fresh by default, as
+        # old as KARAOKE_STUB_VERSION says when a check wants an old one.
+        print(os.environ.get("KARAOKE_STUB_VERSION")
+              or datetime.date.today().strftime("%Y.%m.%d"))
+        return 0
     out = ""
     for i, a in enumerate(args):
         if a == "-o" and i + 1 < len(args):

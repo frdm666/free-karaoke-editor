@@ -7,6 +7,7 @@ and the file picker is still there.
 
 from __future__ import annotations
 
+import datetime
 import glob
 import json
 import os
@@ -60,7 +61,10 @@ TRY_AGAIN = re.compile(
 
 # What is left to try when every client was refused: almost always the
 # downloader itself is older than the site it is talking to.
-STALE = ("pip install -U yt-dlp",)
+# yt-dlp is released by date — “2026.08.11” — so the downloader says outright
+# how far behind the site it is, and the program no longer has to guess. The
+# site changes every few weeks; three is already behind.
+STALE_DAYS = 21
 
 
 class FetchError(RuntimeError):
@@ -230,6 +234,86 @@ def places() -> list:
     return uniq
 
 
+def update_command() -> str:
+    """How to update the downloader here, bound to the Python that runs it.
+
+    A machine holds several Pythons, and pip puts yt-dlp beside whichever it
+    belongs to; a bare “pip install -U yt-dlp” updates a copy this window may
+    never see.
+    """
+    return f'"{sys.executable or "python3"}" -m pip install -U yt-dlp'
+
+
+_VERSION: Optional[tuple] = None
+
+
+def version() -> tuple:
+    """What the downloader calls itself, and how many days old that is.
+
+    ("", None) when it will not say. Asked once and remembered: the answer
+    cannot change while the program runs, and asking costs a process.
+    """
+    global _VERSION
+    if _VERSION is not None:
+        return _VERSION
+    _VERSION = ("", None)
+    cmd = tool()
+    if cmd:
+        try:
+            out = subprocess.run(cmd + ["--version"], capture_output=True,
+                                 text=True, timeout=30).stdout or ""
+        except (OSError, ValueError, subprocess.SubprocessError):
+            out = ""
+        said = out.strip().splitlines()[0].strip() if out.strip() else ""
+        m = re.match(r"^(\d{4})\.(\d{2})\.(\d{2})", said)
+        days = None
+        if m:
+            try:
+                born = datetime.date(*(int(x) for x in m.groups()))
+                days = (datetime.date.today() - born).days
+            except ValueError:
+                days = None
+        _VERSION = (said, days)
+    return _VERSION
+
+
+def stale_advice() -> str:
+    """What to say about the downloader's age when every player was refused.
+
+    “The downloader is probably older than the site” was a guess the program
+    never checked, though the answer was one command away — and it sent people
+    to update something that had been updated yesterday.
+    """
+    said, days = version()
+    how = update_command()
+    if days is None:
+        return tr(f"The downloader may be older than the site — update it: {how}.",
+                  f"Загрузчик может быть старше сайта — обновите: {how}.")
+    if days >= STALE_DAYS:
+        return tr(f"The downloader is {days} days old ({said}) and the site "
+                  f"changes every few weeks — update it: {how}.",
+                  f"Загрузчику {days} дней (версия {said}), а сайт меняется "
+                  f"каждые несколько недель — обновите: {how}.")
+    return tr(f"The downloader is fresh ({said}, {days} days old), so its age "
+              f"is probably not the trouble.",
+              f"Загрузчик свежий ({said}, {days} дн.), так что дело, скорее "
+              f"всего, не в его возрасте.")
+
+
+def refusal_advice() -> str:
+    """Why every player may have been turned away — the likeliest first.
+
+    An old downloader is the usual answer and goes first; when it turns out to
+    be yesterday's, saying so first would only waste the reader's time, and
+    the sign-in wall takes the lead instead.
+    """
+    _, days = version()
+    fresh = days is not None and days < STALE_DAYS
+    said = ([cookie_advice(), stale_advice()] if fresh
+            else [stale_advice(), cookie_advice()])
+    return " ".join(x for x in said if x)
+
+
 def tool() -> Optional[list]:
     """The command that downloads, or None if there is nothing to run.
 
@@ -294,7 +378,7 @@ def how_to_install() -> str:
             f"where this window looks: it runs {me}, and pip may have put the "
             f"downloader beside a different Python, or in a folder this one "
             f"never has on its PATH. Install it here:\n"
-            f'  "{me}" -m pip install -U yt-dlp\n'
+            f'  {update_command()}\n'
             f"Or write the path to your own copy in settings.ini as "
             f"“yt-dlp = /path/to/yt-dlp”.",
             f"Для этого Python не установлен yt-dlp — он и достаёт звук из "
@@ -302,7 +386,7 @@ def how_to_install() -> str:
             f"это окно: оно работает на {me}, а pip мог положить загрузчик "
             f"рядом с другим Python — или в папку, которой у этого нет в "
             f"PATH. Поставить сюда:\n"
-            f'  "{me}" -m pip install -U yt-dlp\n'
+            f'  {update_command()}\n'
             f"Либо впишите путь к своей копии в settings.ini: "
             f"«yt-dlp = /путь/к/yt-dlp».")
     # The library is here and the command is not, and this Python cannot even
@@ -518,11 +602,9 @@ def _ask_every_client(base: Callable[[], list], url: str, say: Callable,
             _empty(tmp)
             continue
         if again:
-            raise FetchError(reason + tr(
-                f" — and every player was turned away. The downloader is "
-                f"probably older than the site: {STALE[0]}. ",
-                f" — и отказано каждому клиенту. Скорее всего загрузчик "
-                f"старше сайта: {STALE[0]}. ") + cookie_advice())
+            raise FetchError(reason + tr(" — and every player was turned away. ",
+                                         " — и отказано каждому клиенту. ")
+                             + refusal_advice())
         raise FetchError(reason)
 
 

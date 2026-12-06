@@ -7,6 +7,28 @@ commits themselves are one click away in the history.
 
 ---
 
+## 4.61.0
+
+**The program asks the downloader how old it is instead of guessing.** When
+every player client is turned away — “The page needs to be reloaded”, four
+times over — the usual cause is that yt-dlp is older than the site it is
+talking to. The message said “probably older than the site” and left it there,
+which is a guess, and it sent people to update something that had been
+updated yesterday.
+
+yt-dlp is released by date, so the answer was one command away. The refusal
+now says “the downloader is 117 days old (2026.08.11) and the site changes
+every few weeks”, with the update command bound to the very Python the window
+runs on — a machine holds several, and a bare `pip install -U yt-dlp` in a
+terminal updates a copy the window may never see. A downloader younger than
+three weeks is not blamed at all: the message says it is fresh, and the
+sign-in wall takes the lead instead.
+
+The version is asked for once and remembered; a downloader that will not say
+is described as it was before, without a number nobody checked.
+
+---
+
 ## 4.60.0
 
 **A line can sing one thing and show another.** The words go on the left of a

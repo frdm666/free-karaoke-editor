@@ -2811,8 +2811,8 @@ def main():
         except FE.FetchError as e:
             check("the refusal carries that same line",
                   "--cookies-from-browser firefox" in str(e), str(e)[-100:])
-            check("and still says the downloader may be older than the site",
-                  "pip install -U yt-dlp" in str(e), str(e)[:100])
+            check("and says what shape the downloader itself is in",
+                  FE.version()[0] in str(e), str(e)[-120:])
         os.makedirs(os.path.join(fake, "Chrome"), exist_ok=True)
         two = FE.cookie_advice()
         check("a second browser stands behind the first, not in its place",
@@ -2826,6 +2826,54 @@ def main():
         FE._browser_homes = lambda: {"firefox": [os.path.join(fake, "nowhere")]}
         check("with no browser found at all it still names the setting",
               "yt-dlp-args" in FE.cookie_advice(), FE.cookie_advice())
+
+        # “The downloader is probably older than the site” was a guess the
+        # program never checked, and it sent people to update something that
+        # had been updated yesterday. yt-dlp is released by date, so its age
+        # is one command away — and the likelier cause goes first.
+        import datetime as _dt
+        was_v = os.environ.get("KARAOKE_STUB_VERSION")
+        try:
+            FE._VERSION = None
+            os.environ["KARAOKE_STUB_VERSION"] = "2020.01.01"
+            said, days = FE.version()
+            check("the downloader is asked its version, not guessed at",
+                  said == "2020.01.01" and days is not None and days > 2000,
+                  f"{said} / {days}")
+            old_say = FE.stale_advice()
+            check("an old downloader is named by its age",
+                  "2020.01.01" in old_say and str(days) in old_say, old_say)
+            check("and the update command is bound to this very Python",
+                  sys.executable in old_say and "-m pip install -U yt-dlp" in old_say,
+                  old_say[-90:])
+            first = FE.refusal_advice()
+            check("with an old downloader its age is the first thing said",
+                  first.index("2020.01.01") < first.index("yt-dlp-args"),
+                  first[:110])
+            # …and the same message about a downloader updated today must not
+            # send anybody to update it again.
+            FE._VERSION = None
+            os.environ["KARAOKE_STUB_VERSION"] = _dt.date.today().strftime("%Y.%m.%d")
+            fresh_say = FE.stale_advice()
+            check("a downloader updated today is not blamed",
+                  "pip install" not in fresh_say and "0" in fresh_say, fresh_say)
+            second = FE.refusal_advice()
+            check("and then the sign-in wall is named first",
+                  second.index("yt-dlp-args") < second.index(FE.version()[0]),
+                  second[:110])
+            try:
+                FE.download("https://example.com/watch?v=locked", inbox)
+                check("the refusal still happens", False)
+            except FE.FetchError as e:
+                check("the whole refusal carries both, in that order",
+                      "yt-dlp-args" in str(e) and FE.version()[0] in str(e),
+                      str(e)[-130:])
+        finally:
+            FE._VERSION = None
+            if was_v is None:
+                os.environ.pop("KARAOKE_STUB_VERSION", None)
+            else:
+                os.environ["KARAOKE_STUB_VERSION"] = was_v
     finally:
         FE._browser_homes = homes
         shutil_rm(fake)
